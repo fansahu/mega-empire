@@ -12,13 +12,20 @@ jobs:
       image: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack zip if project.godot missing
+      - name: Unpack ALL zips (game + people models)
         run: |
-          if [ ! -f project.godot ]; then
-            Z=$(ls *.zip | head -1); unzip -o "$Z"
-            D=$(dirname "$(find . -name project.godot | head -1)")
-            if [ "$D" != "." ]; then cp -a "$D"/. . ; rm -rf "$D"; fi; fi
-          ls
+          mkdir -p /tmp/ex
+          for Z in *.zip; do
+            [ -f "$Z" ] && unzip -oq "$Z" -d /tmp/ex
+          done
+          P=$(find /tmp/ex -name project.godot | head -1)
+          if [ -n "$P" ]; then
+            D=$(dirname "$P")
+            cp -a "$D"/. .
+          fi
+          # only .glb belongs in the people folder (stray textures break the characters)
+          find assets/models/people -type f ! -name '*.glb' -delete 2>/dev/null || true
+          ls; ls assets/models/people
       - name: Setup templates + Android settings
         run: |
           mkdir -p ~/.local/share/godot/export_templates
