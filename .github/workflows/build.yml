@@ -12,20 +12,21 @@ jobs:
       image: barichello/godot-ci:4.3
     steps:
       - uses: actions/checkout@v4
-      - name: Unpack ALL zips (game + people models)
+      - name: Unpack ALL zips in version order (newest wins)
         run: |
           mkdir -p /tmp/ex
-          for Z in *.zip; do
-            [ -f "$Z" ] && unzip -oq "$Z" -d /tmp/ex
+          for Z in $(ls *.zip | sort -V); do
+            echo "unzip $Z"
+            unzip -oq "$Z" -d /tmp/ex
           done
-          P=$(find /tmp/ex -name project.godot | head -1)
-          if [ -n "$P" ]; then
-            D=$(dirname "$P")
-            cp -a "$D"/. .
-          fi
-          # only .glb belongs in the people folder (stray textures break the characters)
+          # prefer the project folder at the root of the merge; otherwise the first one found
+          if [ -f /tmp/ex/project.godot ]; then D=/tmp/ex; else D=$(dirname "$(find /tmp/ex -name project.godot | head -1)"); fi
+          echo "PROJECT DIR: $D"
+          cp -a "$D"/. .
           find assets/models/people -type f ! -name '*.glb' -delete 2>/dev/null || true
-          ls; ls assets/models/people
+          echo "CHECK radio_enter in main.gd: $(grep -c radio_enter scripts/main.gd)"
+          echo "CHECK version label: $(grep -c 'v33' scripts/hud.gd)"
+          ls assets/models/people
       - name: Setup templates + Android settings
         run: |
           mkdir -p ~/.local/share/godot/export_templates
@@ -33,11 +34,9 @@ jobs:
           keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           mkdir -p ~/.config/godot
           JH=$(dirname $(dirname $(readlink -f $(which java))))
-          echo "JH=$JH"
           for f in editor_settings-4.tres editor_settings-4.3.tres; do
             printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "/tmp/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "${ANDROID_HOME:-/usr/lib/android-sdk}" "$JH" > ~/.config/godot/$f
           done
-          echo "JAVA_HOME=$JAVA_HOME"; ls /usr/lib/android-sdk || true
       - name: Import + Export APK
         run: |
           mkdir -p build
